@@ -1,0 +1,486 @@
+name: Build applications
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  launcher:
+    name: Build Windows launcher
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      VGAMEPAD_SKIP_VIGEMBUS_INSTALL: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Diagnose Python and pip
+        working-directory: backend
+        run: |
+          Write-Host "=== Python environment ==="
+          python --version
+          python -m pip --version
+          python -m pip config debug
+          $python = (Get-Command python).Source
+          if (-not $python) {
+            throw "Could not determine the configured Python interpreter."
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "TILTOSC_PYTHON=$python"
+
+      - name: Upgrade packaging tools
+        timeout-minutes: 5
+        working-directory: backend
+        run: |
+          python -m pip install --disable-pip-version-check --timeout 60 --retries 2 -v --upgrade pip setuptools wheel
+
+      - name: Install vgamepad
+        shell: pwsh
+        working-directory: backend
+        env:
+          VGAMEPAD_SKIP_VIGEMBUS_INSTALL: "true"
+          PIP_DISABLE_PIP_VERSION_CHECK: "1"
+        run: |
+          python -m pip install --no-build-isolation `
+            "git+https://github.com/yannbouteiller/vgamepad.git"
+
+      - name: Install backend build dependencies
+        timeout-minutes: 15
+        env:
+          PIP_DEFAULT_TIMEOUT: "60"
+          PIP_DISABLE_PIP_VERSION_CHECK: "1"
+          PIP_RETRIES: "2"
+        working-directory: backend
+        run: |
+          $remainingRequirements = Get-Content requirements.txt |
+            Where-Object { $_ -notmatch '^vgamepad\s*@' }
+          $remainingRequirements | Set-Content requirements-without-vgamepad.txt
+          python -m pip install --prefer-binary --disable-pip-version-check --timeout 60 --retries 2 -v -r requirements-without-vgamepad.txt pyinstaller
+
+      - name: Test backend dependencies
+        timeout-minutes: 5
+        working-directory: backend
+        run: |
+          python -m pip check
+          python -c "import importlib.util, numpy, pythonosc, pystray, PIL, websockets, PyInstaller; assert importlib.util.find_spec('vgamepad') is not None; print('backend dependency imports OK')"
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          arch: win64_msvc2022_64
+          modules: qtquicktimeline qtshadertools
+          cache: true
+          setup-python: false
+
+      - name: Configure launcher
+        run: |
+          Remove-Item -Recurse -Force build/launcher -ErrorAction SilentlyContinue
+          cmake -S Launcher -B build/launcher -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" -DQt6_DIR="$env:QT_ROOT_DIR/lib/cmake/Qt6" -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build launcher
+        run: cmake --build build/launcher --config Release --parallel
+
+      - name: Build backend executable
+        shell: pwsh
+        working-directory: backend
+        run: |
+          New-Item -ItemType Directory -Force -Path ..\build\pyinstaller | Out-Null
+          $vjoyRegistryPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8E31F76F-74C3-47F1-9550-E041EEDC5FBB}_is1'
+          New-Item -Path $vjoyRegistryPath -Force | Out-Null
+          $vjoyDir = Join-Path $env:RUNNER_TEMP 'vjoy-ci'
+          New-Item -ItemType Directory -Force -Path (Join-Path $vjoyDir 'x64') | Out-Null
+          Set-ItemProperty -Path $vjoyRegistryPath -Name InstallLocation -Value $vjoyDir
+          Set-ItemProperty -Path $vjoyRegistryPath -Name DllX64Location -Value (Join-Path $vjoyDir 'x64')
+          Set-ItemProperty -Path $vjoyRegistryPath -Name DisplayVersion -Value '2.1.9.0'
+          & "$env:TILTOSC_PYTHON" -m pip show vgamepad
+          $vigemDll = & "$env:TILTOSC_PYTHON" -c "import importlib.util, pathlib; spec = importlib.util.find_spec('vgamepad'); print(pathlib.Path(next(iter(spec.submodule_search_locations))) / 'win/vigem/client/x64/ViGEmClient.dll')"
+          if (-not (Test-Path $vigemDll)) {
+            throw "Could not find the vgamepad ViGEmClient.dll at $vigemDll"
+          }
+          $backendDir = (Resolve-Path .).Path
+          $iconPath = Join-Path $backendDir 'icon.ico'
+          if (-not (Test-Path $iconPath)) {
+            throw "Could not find backend icon: $iconPath"
+          }
+          $repoDir = (Resolve-Path ..).Path
+          $distPath = Join-Path $repoDir 'build\pyinstaller\backend-dist'
+          $workPath = Join-Path $repoDir 'build\pyinstaller\backend-work'
+          $specPath = Join-Path $repoDir 'build\pyinstaller\backend-spec'
+          & "$env:TILTOSC_PYTHON" -m PyInstaller --noconfirm --clean --onefile --windowed --name tilt_osc --icon "$iconPath" --add-binary "$vigemDll;vgamepad/win/vigem/client/x64" --distpath "$distPath" --workpath "$workPath" --specpath "$specPath" main.py
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          New-Item -ItemType Directory -Force -Path ..\dist\desktop\_internal | Out-Null
+          Copy-Item ..\build\pyinstaller\backend-dist\tilt_osc.exe ..\dist\desktop\_internal\
+          Copy-Item $iconPath ..\dist\desktop\_internal\icon.ico
+          if (-not (Test-Path ..\dist\desktop\_internal\icon.ico) -or
+              (Get-Item ..\dist\desktop\_internal\icon.ico).Length -eq 0) {
+            throw "Backend icon was not copied correctly."
+          }
+
+      - name: Build desktop wrapper
+        shell: pwsh
+        working-directory: backend
+        run: |
+          New-Item -ItemType Directory -Force -Path ..\build\pyinstaller | Out-Null
+          $backendDir = (Resolve-Path .).Path
+          $iconPath = Join-Path $backendDir 'icon.ico'
+          $repoDir = (Resolve-Path ..).Path
+          $distPath = Join-Path $repoDir 'build\pyinstaller\wrapper-dist'
+          $workPath = Join-Path $repoDir 'build\pyinstaller\wrapper-work'
+          $specPath = Join-Path $repoDir 'build\pyinstaller\wrapper-spec'
+          & "$env:TILTOSC_PYTHON" -m PyInstaller --noconfirm --clean --onefile --windowed --name TiltOSC --icon "$iconPath" --distpath "$distPath" --workpath "$workPath" --specpath "$specPath" launcher.py
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          New-Item -ItemType Directory -Force -Path ..\dist\desktop | Out-Null
+          Copy-Item ..\build\pyinstaller\wrapper-dist\TiltOSC.exe ..\dist\desktop\
+
+      - name: Bundle launcher and Qt runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/desktop/_internal | Out-Null
+          Copy-Item build/launcher/Release/LauncherApp.exe dist/desktop/_internal/
+          & "$env:QT_ROOT_DIR/bin/windeployqt.exe" --release --compiler-runtime --qmldir Launcher/LauncherContent --dir dist/desktop/_internal dist/desktop/_internal/LauncherApp.exe
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          $qmlModelsDll = Join-Path $env:QT_ROOT_DIR 'bin\Qt6LabsQmlModels.dll'
+          $qmlModelsSource = Join-Path $env:QT_ROOT_DIR 'qml\Qt\labs\qmlmodels'
+          $qmlModelsTarget = Join-Path (Resolve-Path dist/desktop/_internal).Path 'qml\Qt\labs\qmlmodels'
+          if (-not (Test-Path $qmlModelsDll)) {
+            throw "The Qt 6.8.3 Labs QML Models DLL is missing."
+          }
+          if (-not (Test-Path (Join-Path $qmlModelsSource 'labsmodelsplugin.dll'))) {
+            throw "The Qt 6.8.3 QML models plugin is missing."
+          }
+          Copy-Item -Force $qmlModelsDll dist/desktop/_internal/
+          New-Item -ItemType Directory -Force -Path $qmlModelsTarget | Out-Null
+          Copy-Item -Recurse -Force (Join-Path $qmlModelsSource '*') $qmlModelsTarget
+          if (-not (Test-Path (Join-Path (Resolve-Path dist/desktop/_internal).Path 'Qt6LabsQmlModels.dll'))) {
+            throw "The Qt 6.8.3 Labs QML Models DLL was not staged."
+          }
+          if (-not (Test-Path (Join-Path $qmlModelsTarget 'labsmodelsplugin.dll'))) {
+            throw "The Qt 6.8.3 QML models plugin was not staged."
+          }
+          if (-not (Test-Path dist/desktop/TiltOSC.exe) -or
+              -not (Test-Path dist/desktop/_internal/LauncherApp.exe) -or
+              -not (Test-Path dist/desktop/_internal/tilt_osc.exe)) {
+            throw "The desktop bundle is missing a required executable."
+          }
+          Compress-Archive -Path dist/desktop/* -DestinationPath dist/TiltOSC-Windows.zip -Force
+
+      - name: Upload Windows desktop bundle
+        uses: actions/upload-artifact@v5
+        with:
+          name: TiltOSC-Windows-bundle
+          path: dist/TiltOSC-Windows.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Stage desktop files for Advanced Installer project
+        shell: pwsh
+        run: |
+          $aipDir = (Resolve-Path windows-installer).Path
+          $sourceRoot = [IO.Path]::GetFullPath((Join-Path $aipDir "..\..\..\TiltOSC-v1.2.1-windows-x64"))
+          New-Item -ItemType Directory -Force -Path $sourceRoot | Out-Null
+
+          $cab = Join-Path $aipDir "TiltOSC-cache\part2\disk1.cab"
+          $manifest = Join-Path $aipDir "TiltOSC-cache\part2\output-info.ini"
+          if (-not (Test-Path $cab) -or -not (Test-Path $manifest)) {
+            throw "The legacy Advanced Installer CAB payload is missing."
+          }
+
+          $extractDir = Join-Path $env:RUNNER_TEMP "tiltosc-cab"
+          Remove-Item -Recurse -Force $extractDir -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+          & expand.exe $cab -F:* $extractDir
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to extract the legacy Advanced Installer CAB."
+          }
+
+          $manifestText = [IO.File]::ReadAllText(
+            $manifest,
+            [Text.Encoding]::Unicode
+          )
+          $sections = [regex]::Matches(
+            $manifestText,
+            '(?ms)^\[([^\]]+)\]\r?\nSeq=(\d+)\r?\nSrc=([^\r\n]+)'
+          )
+          if ($sections.Count -eq 0) {
+            throw "The legacy Advanced Installer output manifest contains no payload entries."
+          }
+
+          $rootMarker = 'TiltOSC-v1.2.1-windows-x64'
+          $restored = 0
+          foreach ($section in $sections) {
+            $archiveName = $section.Groups[1].Value
+            $sourcePath = $section.Groups[3].Value.Split('??')[0]
+            $markerIndex = $sourcePath.IndexOf($rootMarker, [StringComparison]::OrdinalIgnoreCase)
+            if ($markerIndex -lt 0) {
+              continue
+            }
+            $relative = $sourcePath.Substring(
+              $markerIndex + $rootMarker.Length
+            ).TrimStart('\')
+            $destination = if ($relative) {
+              Join-Path $sourceRoot $relative
+            } else {
+              $sourceRoot
+            }
+            $archiveFile = Join-Path $extractDir $archiveName
+            if (-not (Test-Path $archiveFile)) {
+              throw "CAB entry '$archiveName' was not extracted."
+            }
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+            Copy-Item -LiteralPath $archiveFile -Destination $destination -Force
+            $restored++
+          }
+          if ($restored -eq 0) {
+            throw "No legacy Advanced Installer payload entries were restored."
+          }
+
+          $backendIcon = Join-Path $sourceRoot '_internal\icon.ico'
+          if (-not (Test-Path $backendIcon) -or (Get-Item $backendIcon).Length -eq 0) {
+            Copy-Item backend\icon.ico $backendIcon -Force
+          }
+          if ((Get-Item $backendIcon).Length -eq 0) {
+            throw "The Advanced Installer staging icon is empty."
+          }
+
+          $required = @(
+            (Join-Path $sourceRoot 'TiltOSC.exe'),
+            (Join-Path $sourceRoot '_internal\LauncherApp.exe'),
+            (Join-Path $sourceRoot '_internal\tilt_osc.exe'),
+            (Join-Path $sourceRoot '_internal\icon.ico')
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file) -or (Get-Item $file).Length -eq 0) {
+              throw "Required staged payload file is missing or empty: $file"
+            }
+          }
+
+          $currentDesktop = (Resolve-Path dist/desktop).Path
+          $staleQmlModels = Join-Path $sourceRoot '_internal\qml\Qt\labs\qmlmodels'
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $staleQmlModels
+          Copy-Item -Recurse -Force "$currentDesktop\*" $sourceRoot
+
+          $launcherBuildRoot = (Resolve-Path build/launcher).Path
+          $qmlOutputRoot = Join-Path $sourceRoot '_internal\qml'
+          foreach ($moduleName in @('Launcher', 'LauncherContent')) {
+            $builtModule = Join-Path $launcherBuildRoot "qml\$moduleName"
+            $stagedModule = Join-Path $qmlOutputRoot $moduleName
+            if (Test-Path $builtModule) {
+              New-Item -ItemType Directory -Force -Path $stagedModule | Out-Null
+              Copy-Item -Recurse -Force "$builtModule\*" $stagedModule
+            }
+          }
+
+          $workspaceRoot = (Resolve-Path .).Path
+          $sourceLauncherContent = Join-Path $workspaceRoot "Launcher\LauncherContent"
+          $sourceLauncher = Join-Path $workspaceRoot "Launcher\Launcher"
+          $stagedLauncherContent = Join-Path $qmlOutputRoot 'LauncherContent'
+          $stagedLauncher = Join-Path $qmlOutputRoot 'Launcher'
+
+          New-Item -ItemType Directory -Force -Path $stagedLauncherContent | Out-Null
+          New-Item -ItemType Directory -Force -Path $stagedLauncher | Out-Null
+          Copy-Item -Recurse -Force (Join-Path $sourceLauncherContent '*') $stagedLauncherContent
+          Copy-Item -Recurse -Force (Join-Path $sourceLauncher '*') $stagedLauncher
+
+          $currentLauncher = Join-Path $sourceRoot '_internal\LauncherApp.exe'
+          $currentBackend = Join-Path $sourceRoot '_internal\tilt_osc.exe'
+          $currentWrapper = Join-Path $sourceRoot 'TiltOSC.exe'
+          $currentIcon = Join-Path $sourceRoot '_internal\icon.ico'
+          foreach ($file in @($currentLauncher, $currentBackend, $currentWrapper, $currentIcon)) {
+            if (-not (Test-Path $file) -or (Get-Item $file).Length -eq 0) {
+              throw "Current desktop payload is missing or empty: $file"
+            }
+          }
+
+      - name: Build Windows MSI with Advanced Installer
+        uses: caphyon/advinst-github-action@main
+        with:
+          aip-path: ${{ github.workspace }}\windows-installer\TiltOSC.aip
+          aip-build-name: DefaultBuild
+          aip-package-name: TiltOSC-Setup.msi
+          aip-output-dir: ${{ github.workspace }}\dist
+          aip-commands: |
+            SetVersion 0.0.${{ github.run_number }}
+
+      - name: Upload Windows MSI
+        uses: actions/upload-artifact@v5
+        with:
+          name: TiltOSC-Windows-MSI
+          path: dist/TiltOSC-Setup.msi
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install Android SDK packages
+        run: yes | sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
+
+      - name: Cache Godot downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            godot.zip
+            export_templates.tpz
+          key: ${{ runner.os }}-godot-4.7-stable
+
+      - name: Install Godot and Android export templates
+        shell: bash
+        run: |
+          GODOT_VERSION="4.7-stable"
+          if [ ! -f godot.zip ]; then
+            curl --fail --location --silent --show-error \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" \
+              --output godot.zip
+          fi
+          unzip -q godot.zip -d godot-bin
+          mv godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64 godot
+          chmod +x godot
+          if [ ! -f export_templates.tpz ]; then
+            curl --fail --location --silent --show-error \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" \
+              --output export_templates.tpz
+          fi
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.stable"
+          template_extract="$(mktemp -d)"
+          unzip -q export_templates.tpz -d "$template_extract"
+          if [ -d "$template_extract/templates" ]; then
+            cp -a "$template_extract/templates/." "$HOME/.local/share/godot/export_templates/4.7.stable/"
+          else
+            cp -a "$template_extract/." "$HOME/.local/share/godot/export_templates/4.7.stable/"
+          fi
+          test -f "$HOME/.local/share/godot/export_templates/4.7.stable/android_debug.apk"
+          test -f "$HOME/.local/share/godot/export_templates/4.7.stable/android_release.apk"
+
+      - name: Configure Godot Android paths
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -noprompt \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+
+      - name: Import project resources
+        run: |
+          set -o pipefail
+          rm -rf "Mobile client/.godot"
+          test -f "Mobile client/Resources/Fonts/SpaceMono-Regular.ttf"
+          ./godot --verbose --headless --editor --path "Mobile client" --import 2>&1 | tee godot-import.log
+
+      - name: Export Android APK
+        run: |
+          set -o pipefail
+          mkdir -p dist
+          ./godot --verbose --headless --path "Mobile client" --export-debug Android "$GITHUB_WORKSPACE/dist/TiltOSC-android-debug.apk" 2>&1 | tee godot-export.log
+
+      - name: Diagnose headless shutdown
+        if: ${{ always() }}
+        run: |
+          set -o pipefail
+          ./godot --verbose --headless --editor --path "Mobile client" --quit 2>&1 | tee godot-shutdown.log || true
+
+      - name: Upload Godot diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: Godot-headless-diagnostics
+          path: |
+            godot-import.log
+            godot-export.log
+            godot-shutdown.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Verify Android APK
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose "$GITHUB_WORKSPACE/dist/TiltOSC-android-debug.apk"
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: TiltOSC-Android-APK-debug
+          path: dist/TiltOSC-android-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release assets
+    if: startsWith(github.ref, 'refs/tags/')
+    needs:
+      - launcher
+      - android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows desktop bundle
+        uses: actions/download-artifact@v5
+        with:
+          name: TiltOSC-Windows-bundle
+          path: release-assets
+
+      - name: Download Windows MSI
+        uses: actions/download-artifact@v5
+        with:
+          name: TiltOSC-Windows-MSI
+          path: release-assets
+
+      - name: Download Android APK
+        uses: actions/download-artifact@v5
+        with:
+          name: TiltOSC-Android-APK-debug
+          path: release-assets
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-assets/TiltOSC-Windows.zip
+            release-assets/TiltOSC-Setup.msi
+            release-assets/TiltOSC-android-debug.apk
+          fail_on_unmatched_files: true

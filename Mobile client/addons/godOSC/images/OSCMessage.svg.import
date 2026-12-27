@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cwbvvuw3pk3pr"
-path="res://.godot/imported/OSCReceiver.svg-01c0b943487526344ac49d6467f6e74e.ctex"
+uid="uid://chyisddavus5s"
+path="res://.godot/imported/OSCMessage.svg-4adfa59dc16b211012959b97cdefd98c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Addons/godOSC/images/OSCReceiver.svg"
-dest_files=["res://.godot/imported/OSCReceiver.svg-01c0b943487526344ac49d6467f6e74e.ctex"]
+source_file="res://addons/godOSC/images/OSCMessage.svg"
+dest_files=["res://.godot/imported/OSCMessage.svg-4adfa59dc16b211012959b97cdefd98c.ctex"]
 
 [params]
 

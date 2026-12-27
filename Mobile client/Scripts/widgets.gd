@@ -10,8 +10,27 @@ extends Control
 var up = [0.0]
 var down = [1.0]
 
+const RUMBLE_PULSE_DURATION_MS := 100
+const RUMBLE_PULSE_INTERVAL := 0.1
+
+var rumble_large_motor := 0.0
+var rumble_small_motor := 0.0
+var rumble_amplitude := 0.0
+var rumble_pulse_elapsed := 0.0
+var rumble_last_amplitude := -1.0
+var rumble_reconnect_elapsed := 0.0
+var rumble_socket := WebSocketPeer.new()
+var rumble_socket_connected := false
+
 func _ready() -> void:
 	LoadNetworkConfig.load_network_conf($"../OSC/OSCClient")
+	var osc_client = $"../OSC/OSCClient"
+	var config = ConfigFile.new()
+	config.load("user://settings.cfg")
+	var rumble_ip = config.get_value("network", "ip", osc_client.ip_address)
+	var error = rumble_socket.connect_to_url("ws://%s:4648" % rumble_ip)
+	if error != OK:
+		push_error("Could not connect rumble WebSocket.")
 
 func _process(delta: float) -> void:
 	# Left stick inputs
@@ -21,6 +40,68 @@ func _process(delta: float) -> void:
 	# Right stick
 	var right_input = Input.get_vector("rstick_left", "rstick_right", "rstick_up", "rstick_down") # Reads left stick analogue outputs clamped to +-1.0
 	rightstick.send_message([right_input.x, right_input.y]) # Sends X and Y values for rright stick
+
+	rumble_socket.poll()
+	if rumble_socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not rumble_socket_connected:
+		rumble_socket_connected = true
+	elif rumble_socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+		rumble_socket_connected = false
+		rumble_reconnect_elapsed += delta
+		if rumble_reconnect_elapsed >= 2.0:
+			var osc_client = $"../OSC/OSCClient"
+			var config = ConfigFile.new()
+			config.load("user://settings.cfg")
+			var rumble_ip = config.get_value("network", "ip", osc_client.ip_address)
+			rumble_socket.connect_to_url("ws://%s:4648" % rumble_ip)
+			rumble_reconnect_elapsed = 0.0
+
+	while rumble_socket.get_available_packet_count() > 0:
+		var packet = rumble_socket.get_packet()
+		var message = JSON.parse_string(packet.get_string_from_utf8())
+		if message is Dictionary:
+			_apply_rumble_message(message)
+
+	if rumble_amplitude > 0.0:
+		if not is_equal_approx(rumble_amplitude, rumble_last_amplitude):
+			Input.vibrate_handheld(RUMBLE_PULSE_DURATION_MS, rumble_amplitude)
+			rumble_last_amplitude = rumble_amplitude
+	else:
+		rumble_last_amplitude = -1.0
+
+func _apply_rumble_message(message: Dictionary) -> void:
+	var large_motor := 0.0
+	var small_motor := 0.0
+	if message.has("large_motor"):
+		var large_type = typeof(message["large_motor"])
+		if large_type != TYPE_FLOAT and large_type != TYPE_INT:
+			push_warning("Ignoring rumble feedback with a non-numeric large motor value.")
+			return
+		large_motor = clampf(float(message["large_motor"]), 0.0, 1.0)
+	if message.has("small_motor"):
+		var small_type = typeof(message["small_motor"])
+		if small_type != TYPE_FLOAT and small_type != TYPE_INT:
+			push_warning("Ignoring rumble feedback with a non-numeric small motor value.")
+			return
+		small_motor = clampf(float(message["small_motor"]), 0.0, 1.0)
+	if not message.has("intensity") and not message.has("large_motor") and not message.has("small_motor"):
+		push_warning("Ignoring malformed rumble feedback message.")
+		return
+	rumble_large_motor = large_motor
+	rumble_small_motor = small_motor
+	if message.has("intensity"):
+		var intensity_type = typeof(message["intensity"])
+		if intensity_type == TYPE_FLOAT or intensity_type == TYPE_INT:
+			var intensity := float(message["intensity"])
+			rumble_amplitude = clampf(
+				intensity / 100.0 if intensity > 1.0 else intensity,
+				0.0,
+				1.0
+			)
+	else:
+		rumble_amplitude = (large_motor + small_motor) / 2.0
+	rumble_pulse_elapsed = 0.0
+	if rumble_amplitude > 0.0:
+		Input.vibrate_handheld(RUMBLE_PULSE_DURATION_MS, rumble_amplitude)
 
 
 # Settings menu

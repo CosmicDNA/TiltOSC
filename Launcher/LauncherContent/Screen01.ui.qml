@@ -169,7 +169,7 @@ Rectangle {
                     width: 211
                     height: 37
                     color: "#ffffff"
-                    text: qsTr("Recieving Port")
+                    text: qsTr("Receiving Port")
                     font.pixelSize: 20
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter

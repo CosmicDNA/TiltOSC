@@ -2,9 +2,9 @@
 
 [ext_resource type="Script" uid="uid://d26v7fhbbgik2" path="res://Scripts/preferences.gd" id="1_0jjsc"]
 [ext_resource type="Theme" uid="uid://r7uqo0meoh4q" path="res://Resources/Themes/clean_dark.tres" id="2_f4r66"]
-[ext_resource type="Script" uid="uid://b0pkndrhr65ph" path="res://Addons/godOSC/scripts/OSCMessage.gd" id="5_1s6nn"]
+[ext_resource type="Script" uid="uid://b0pkndrhr65ph" path="res://addons/godOSC/scripts/OSCMessage.gd" id="5_1s6nn"]
 [ext_resource type="Texture2D" uid="uid://fnijn3p5875x" path="res://Resources/Icons/save_24dp.svg" id="5_tbbex"]
-[ext_resource type="Script" uid="uid://xi7uy8bnjk3a" path="res://Addons/godOSC/scripts/OSCClient.gd" id="6_iw1ap"]
+[ext_resource type="Script" uid="uid://xi7uy8bnjk3a" path="res://addons/godOSC/scripts/OSCClient.gd" id="6_iw1ap"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_qyfth"]
 

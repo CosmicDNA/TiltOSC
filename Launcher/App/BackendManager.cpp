@@ -53,16 +53,24 @@ void BackendManager::restartBackend() { // starts and stops main.py
 
 void BackendManager::saveSettings(int port, bool useLstick, bool useRstick, bool invertY, bool controllerEnabled)
 {
-    QJsonObject json; // Create empty JSON object in memory
-    json["receive_port"] = port;                    // Save all settings to independent variables.
+    QString configPath = QCoreApplication::applicationDirPath() + "/config.json";
+    QJsonObject json;
+    QFile existingFile(configPath);
+    if (existingFile.open(QIODevice::ReadOnly)) {
+        QJsonDocument existingDoc = QJsonDocument::fromJson(existingFile.readAll());
+        existingFile.close();
+        if (existingDoc.isObject()) {
+            json = existingDoc.object();
+        }
+    }
+
+    json["receive_port"] = port;
     json["use_digital_lstick"] = useLstick;
     json["use_digital_rstick"] = useRstick;
     json["invert_y_axis"] = invertY;
     json["controller_enabled"] = controllerEnabled;
 
-    QJsonDocument doc(json); // Wrap QJsonObject into QJsonDocument
-
-    QString configPath = QCoreApplication::applicationDirPath() + "/config.json";
+    QJsonDocument doc(json);
     QFile file(configPath);
     if (file.open(QIODevice::WriteOnly)) {    // Open the file in write mode
         file.write(doc.toJson());   // Convert JSON document to text, wrrite to file

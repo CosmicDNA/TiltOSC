@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bj0w58qnvrmt"]
 
-[ext_resource type="Script" uid="uid://xi7uy8bnjk3a" path="res://Addons/godOSC/scripts/OSCClient.gd" id="1_rgh2o"]
-[ext_resource type="Script" uid="uid://b0pkndrhr65ph" path="res://Addons/godOSC/scripts/OSCMessage.gd" id="2_pbw6q"]
+[ext_resource type="Script" uid="uid://xi7uy8bnjk3a" path="res://addons/godOSC/scripts/OSCClient.gd" id="1_rgh2o"]
+[ext_resource type="Script" uid="uid://b0pkndrhr65ph" path="res://addons/godOSC/scripts/OSCMessage.gd" id="2_pbw6q"]
 [ext_resource type="Script" uid="uid://4pxluy461chw" path="res://Scripts/read_sensors.gd" id="3_v1gob"]
 [ext_resource type="Texture2D" uid="uid://b2elgcqcxq33b" path="res://Resources/Icons/apps_24dp.svg" id="5_50glp"]
 [ext_resource type="Script" uid="uid://uokligel1led" path="res://Scripts/widgets.gd" id="5_bmxlf"]
@@ -300,7 +300,7 @@ grow_horizontal = 2
 layout_mode = 0
 offset_right = 80.0
 offset_bottom = 60.0
-icon = ExtResource("5_50glp")
+icon = ExtResource("6_vy5pj")
 icon_alignment = 1
 expand_icon = true
 
@@ -309,7 +309,7 @@ layout_mode = 0
 offset_left = 90.0
 offset_right = 170.00003
 offset_bottom = 60.0
-icon = ExtResource("6_vy5pj")
+icon = ExtResource("5_50glp")
 icon_alignment = 1
 expand_icon = true
 

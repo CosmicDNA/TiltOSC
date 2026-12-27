@@ -52,6 +52,7 @@ OSC sends data directly through a dedicated port in raw text. This means that, i
 - [x] D-pad
 - [x] Shoulder buttons and analog-style triggers
 - [x] Dual joysticks
+- [x] Forward Xbox controller rumble to Android devices
 
 **Desktop client**
 
@@ -97,6 +98,9 @@ Advanced users may install the compiled app onto a jailbroken device to achieve 
 ## Mobile client usage
 
 The mobile client ***must*** be configured before it can connect. To begin, click the settings button at the bottom right corner of the screen. Where the box states "Destination," enter the IP and port shown on the desktop client and press the save button.[^2]
+
+When a game sends rumble to TiltOSC's Xbox controller, the desktop backend forwards it to the Android device over the rumble WebSocket on port 4648. Both devices must be able to communicate on the local network.
+Rumble messages contain normalized `large_motor` and `small_motor` values plus an `intensity` value from 0 to 100. The Android client uses the intensity value for vibration amplitude; larger or smaller motor values are preserved in the separate fields.
 
 Then, you can set your polling rate. Note that the polling rate will be capped at your display's refresh rate unless "Enable VSync" is disabled.[^3]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bniujxd80vdbe"
-path="res://.godot/imported/OSCServer.svg-b8188005e2bbb7d40409672cb4f58d16.ctex"
+uid="uid://cvogdfedyp4ku"
+path="res://.godot/imported/OSCClient.svg-ff89f9eee8704ed2cb95b40c7aeb6fd3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Addons/godOSC/images/OSCServer.svg"
-dest_files=["res://.godot/imported/OSCServer.svg-b8188005e2bbb7d40409672cb4f58d16.ctex"]
+source_file="res://addons/godOSC/images/OSCClient.svg"
+dest_files=["res://.godot/imported/OSCClient.svg-ff89f9eee8704ed2cb95b40c7aeb6fd3.ctex"]
 
 [params]
 

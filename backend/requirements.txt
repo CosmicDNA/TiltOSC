@@ -1,7 +1,8 @@
 numpy~=2.5.2
-vgamepad~=0.1.0
+vgamepad @ git+https://github.com/yannbouteiller/vgamepad.git
 python-osc~=1.10.2
 pystray~=0.19.5
 pillow~=12.3.0
 six~=1.17.0
 pyvjoystick~=1.2.0
+websockets~=15.0

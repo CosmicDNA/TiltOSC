@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.21.1)
 option(LINK_INSIGHT "Link Qt Insight Tracker library" ON)
 option(BUILD_QDS_COMPONENTS "Build design studio components" ON)
 
-project(LauncherApp LANGUAGES CXX)
+project(LauncherApp VERSION 1.2.1 LANGUAGES CXX)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
@@ -36,8 +36,10 @@ qt_add_resources(${CMAKE_PROJECT_NAME} "icon"
         App/icon.ico)
 
 include(qds)
+qt_import_qml_plugins(${CMAKE_PROJECT_NAME})
 
 if (BUILD_QDS_COMPONENTS)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE BUILD_QDS_COMPONENTS)
     include(qmlcomponents OPTIONAL)
 endif()
 

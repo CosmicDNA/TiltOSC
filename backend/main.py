@@ -1,6 +1,7 @@
 # PythonOSC
 from pythonosc.dispatcher import Dispatcher
 from pythonosc.osc_server import BlockingOSCUDPServer
+from rumble_feedback import RumbleFeedback
 # Numpy
 import numpy as np
 # gamepad
@@ -67,6 +68,9 @@ calibrated_angle = 0.0
 
 # Gamepad
 gamepad = vg.VX360Gamepad() # Always created, the buttons, triggers and right stick use it regardless of which backend the tilt is on
+rumble_feedback = RumbleFeedback()
+gamepad.register_notification(rumble_feedback.on_vibration)
+rumble_feedback.start()
 
 # Miscellaneous
 kill_flag = False
@@ -384,14 +388,20 @@ def open_launcher(icon, item):
 
 def quit_app(icon, item):
     icon.stop()
+    rumble_feedback.stop()
     os._exit(0)
 
 def restart_backend(icon, item):
     icon.stop() # Clean tray shutdown
     server.shutdown() # Stop serve_forever so its loop exits
     server.server_close() # Let go of the port before the new copy starts, otherwise it can fail to bind
-    python = sys.executable # Current running path
-    os.execl(python, python, *sys.argv) # Ensure compatability regardless of compilation state.
+    rumble_feedback.stop()
+    if getattr(sys, 'frozen', False):
+        subprocess.Popen([sys.executable], cwd=CONFIG_DIR)
+    else:
+        python = sys.executable
+        subprocess.Popen([python, *sys.argv], cwd=CONFIG_DIR)
+    os._exit(0)
 
 # Actual wheel stuff
 VJOY_AXIS_MIN = 0x0001
@@ -458,7 +468,6 @@ if dispatcher_map:
     dispatcher.map("/cw", cw_handler)
     dispatcher.map("/reset", reset_calibration)
     dispatcher.map("/kill_desktop", kill_desktop_handler)   # Forced termination
-
     ## Dispatcher mapping for controller packets
 
     # Handlers for each trigger

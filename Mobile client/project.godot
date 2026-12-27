@@ -11,16 +11,15 @@ config_version=5
 [application]
 
 config/name="TiltOSC"
-run/main_scene="uid://bj0w58qnvrmt"
+run/main_scene="res://Scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/stretch_mode=5
-boot_splash/image="uid://d3qxmhvfuiglb"
-config/icon="uid://b11p7bk031rbb"
+boot_splash/image="res://Resources/meta media/base_bg.png"
+config/icon="res://Resources/meta media/TiltOSC_Logo.png"
 
 [autoload]
 
-IdManager="*uid://cdptd13csw2gv"
-LoadNetworkConfig="*uid://defxwdt72hkgb"
+LoadNetworkConfig="*res://load_network_config.gd"
 
 [display]
 
@@ -34,7 +33,6 @@ enabled=PackedStringArray("res://addons/godOSC/plugin.cfg", "res://addons/godot_
 [gui]
 
 theme/custom="res://Resources/Themes/clean_dark.tres"
-theme/custom_font="uid://bb8aacsydnhmd"
 
 [input]
 

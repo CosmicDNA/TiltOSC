@@ -10,7 +10,6 @@
 
 Q_IMPORT_QML_PLUGIN(LauncherContentPlugin)
 Q_IMPORT_QML_PLUGIN(LauncherPlugin)
-Q_IMPORT_QML_PLUGIN(LauncherContentPlugin)
 
 const char mainQmlFile[] = "qrc:/qt/qml/LauncherContent/App.qml";
 
