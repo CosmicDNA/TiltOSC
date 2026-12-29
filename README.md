@@ -99,7 +99,7 @@ Advanced users may install the compiled app onto a jailbroken device to achieve 
 
 The mobile client ***must*** be configured before it can connect. To begin, click the settings button at the bottom right corner of the screen. Where the box states "Destination," enter the IP and port shown on the desktop client and press the save button.[^2]
 
-When a game sends rumble to TiltOSC's Xbox controller, the desktop backend forwards it to the Android device over the rumble WebSocket on port 4648. Both devices must be able to communicate on the local network.
+When a game sends rumble to TiltOSC's Xbox controller, the desktop backend forwards it to the Android device over the rumble WebSocket on port 4648. Both devices must be able to communicate on the local network. The Android client uses a bundled Godot plugin to start and stop a repeating `VibrationEffect.createWaveform()` pattern in response to rumble events. Devices with amplitude control receive continuous amplitude-modulated vibration; devices without amplitude control emulate intensity with waveform duty cycles.
 Rumble messages contain normalized `large_motor` and `small_motor` values plus an `intensity` value from 0 to 100. The Android client uses the intensity value for vibration amplitude; larger or smaller motor values are preserved in the separate fields.
 
 Then, you can set your polling rate. Note that the polling rate will be capped at your display's refresh rate unless "Enable VSync" is disabled.[^3]

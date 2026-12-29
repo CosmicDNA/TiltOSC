@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cwbvvuw3pk3pr"
-path="res://.godot/imported/OSCReceiver.svg-01c0b943487526344ac49d6467f6e74e.ctex"
+path="res://.godot/imported/OSCReceiver.svg-d3e15159df7c4150507686d0e134e18e.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://addons/godOSC/images/OSCReceiver.svg"
-dest_files=["res://.godot/imported/OSCReceiver.svg-01c0b943487526344ac49d6467f6e74e.ctex"]
+dest_files=["res://.godot/imported/OSCReceiver.svg-d3e15159df7c4150507686d0e134e18e.ctex"]
 
 [params]
 

@@ -10,17 +10,13 @@ extends Control
 var up = [0.0]
 var down = [1.0]
 
-const RUMBLE_PULSE_DURATION_MS := 100
-const RUMBLE_PULSE_INTERVAL := 0.1
-
 var rumble_large_motor := 0.0
 var rumble_small_motor := 0.0
 var rumble_amplitude := 0.0
-var rumble_pulse_elapsed := 0.0
-var rumble_last_amplitude := -1.0
 var rumble_reconnect_elapsed := 0.0
 var rumble_socket := WebSocketPeer.new()
 var rumble_socket_connected := false
+var rumble_plugin = null
 
 func _ready() -> void:
 	LoadNetworkConfig.load_network_conf($"../OSC/OSCClient")
@@ -31,6 +27,8 @@ func _ready() -> void:
 	var error = rumble_socket.connect_to_url("ws://%s:4648" % rumble_ip)
 	if error != OK:
 		push_error("Could not connect rumble WebSocket.")
+	if Engine.has_singleton("TiltOSCRumble"):
+		rumble_plugin = Engine.get_singleton("TiltOSCRumble")
 
 func _process(delta: float) -> void:
 	# Left stick inputs
@@ -45,6 +43,8 @@ func _process(delta: float) -> void:
 	if rumble_socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not rumble_socket_connected:
 		rumble_socket_connected = true
 	elif rumble_socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+		if rumble_socket_connected and rumble_plugin != null:
+			rumble_plugin.stop_rumble()
 		rumble_socket_connected = false
 		rumble_reconnect_elapsed += delta
 		if rumble_reconnect_elapsed >= 2.0:
@@ -61,12 +61,9 @@ func _process(delta: float) -> void:
 		if message is Dictionary:
 			_apply_rumble_message(message)
 
-	if rumble_amplitude > 0.0:
-		if not is_equal_approx(rumble_amplitude, rumble_last_amplitude):
-			Input.vibrate_handheld(RUMBLE_PULSE_DURATION_MS, rumble_amplitude)
-			rumble_last_amplitude = rumble_amplitude
-	else:
-		rumble_last_amplitude = -1.0
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED and rumble_plugin != null:
+		rumble_plugin.stop_rumble()
 
 func _apply_rumble_message(message: Dictionary) -> void:
 	var large_motor := 0.0
@@ -99,9 +96,13 @@ func _apply_rumble_message(message: Dictionary) -> void:
 			)
 	else:
 		rumble_amplitude = (large_motor + small_motor) / 2.0
-	rumble_pulse_elapsed = 0.0
 	if rumble_amplitude > 0.0:
-		Input.vibrate_handheld(RUMBLE_PULSE_DURATION_MS, rumble_amplitude)
+		if rumble_plugin != null:
+			rumble_plugin.start_rumble(rumble_amplitude)
+		else:
+			Input.vibrate_handheld(100, rumble_amplitude)
+	elif rumble_plugin != null:
+		rumble_plugin.stop_rumble()
 
 
 # Settings menu
