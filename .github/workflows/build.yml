@@ -412,16 +412,11 @@ jobs:
           test -f "Mobile client/Resources/Fonts/SpaceMono-Regular.ttf"
           ./godot --verbose --headless --editor --path "Mobile client" --import 2>&1 | tee godot-import.log
 
-      - name: Install Android Gradle build template
-        run: |
-          set -o pipefail
-          ./godot --verbose --headless --editor --path "Mobile client" --install-android-build-template 2>&1 | tee godot-gradle-template.log
-
       - name: Export Android APK
         run: |
           set -o pipefail
           mkdir -p dist
-          ./godot --verbose --headless --path "Mobile client" --export-debug Android "$GITHUB_WORKSPACE/dist/TiltOSC-android-debug.apk" 2>&1 | tee godot-export.log
+          ./godot --verbose --headless --path "Mobile client" --install-android-build-template --export-debug Android "$GITHUB_WORKSPACE/dist/TiltOSC-android-debug.apk" 2>&1 | tee godot-export.log
 
       - name: Diagnose headless shutdown
         if: ${{ always() }}
@@ -436,7 +431,6 @@ jobs:
           name: Godot-headless-diagnostics
           path: |
             godot-import.log
-            godot-gradle-template.log
             godot-export.log
             godot-shutdown.log
           if-no-files-found: warn
