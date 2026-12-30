@@ -390,12 +390,14 @@ def lstick_handler(address, *args):
     global left_stick_active
 
     if use_digital_lstick:
-        left_stick_active = bool(args[2]) if len(args) > 2 else False
-        x = args[0] # Extract X and Y axis values (-1.0 to 1.0) from the OSC message
-        y = -args[1] if invert_y_axis else args[1]  # Invert Y axis if invert_y_axis is enabled
-        gamepad.left_joystick_float(x_value_float=x, y_value_float=y)  # Set left stick position on the virtual gamepad
-        if controller_enabled:
-            gamepad.update()  # Push the updated stick position to the OS
+        has_active_state = len(args) > 2
+        left_stick_active = bool(args[2]) if has_active_state else False
+        if left_stick_active or not has_active_state:
+            x = args[0] # Extract X and Y axis values (-1.0 to 1.0) from the OSC message
+            y = -args[1] if invert_y_axis else args[1]  # Invert Y axis if invert_y_axis is enabled
+            gamepad.left_joystick_float(x_value_float=x, y_value_float=y)  # Set the virtual stick only while active
+            if controller_enabled:
+                gamepad.update()  # Push the updated stick position to the OS
     else:
         left_stick_active = False
 
