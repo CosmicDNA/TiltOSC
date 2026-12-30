@@ -3,7 +3,6 @@ import math
 
 class WheelAngleKalmanFilter:
     angle_period = 2.0
-    minimum_gravity_projection_ratio = 0.05
     process_noise = 0.15
     measurement_noise = 0.01
 
@@ -18,13 +17,10 @@ class WheelAngleKalmanFilter:
 
     @classmethod
     def gravity_angle(cls, gx, gy, gz):
-        projection = math.hypot(gx, gy)
-        gravity_magnitude = math.sqrt(gx * gx + gy * gy + gz * gz)
-        if gravity_magnitude == 0.0 or projection < (
-            cls.minimum_gravity_projection_ratio * gravity_magnitude
-        ):
-            return None
-        return math.atan2(gy, gx) / math.pi + 0.5
+        transverse_projection = math.hypot(gy, gz)
+        if transverse_projection == 0.0:
+            return 1.0 if gx > 0.0 else -1.0 if gx < 0.0 else 0.0
+        return math.atan2(gx, transverse_projection) / (0.5 * math.pi)
 
     def align_to_gravity(self, gravity_angle, angle):
         self.angle = angle

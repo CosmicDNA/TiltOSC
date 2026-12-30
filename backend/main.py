@@ -85,15 +85,24 @@ else:
     CONFIG_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 
+def runtime_config_overrides():
+    overrides = {}
+    if len(sys.argv) > 1:
+        for argument in sys.argv[1:]:
+            key, separator, value = argument.partition("=")
+            if separator:
+                overrides[key.lstrip("-")] = value
+    return overrides
+
 DEFAULT_CONFIG = {
     "receive_port": 4646,
-    "use_digital_lstick": False,
+    "use_digital_lstick": True,
     "use_digital_rstick": True,
     "invert_y_axis": True,
     "controller_enabled": True,
     "wheel_angle_offset": 0.0,
     "wheel_angle_scale": 1.0,
-    "tilt_xy_mode": False,          # False is the legacy framework (X only), True is the new one (X and Y)
+    "tilt_xy_mode": True,           # Keep X and Y tilt output enabled
     "output_backend": "xbox360",    # "xbox360" or "vjoy", only matters when tilt_xy_mode is True
     "invert_tilt_y": False,         # Flip if tilting forward moves Y the wrong way
     "tilt_y_range_deg": 35.0,       # Degrees of pitch for full Y, smaller is more sensitive
@@ -127,6 +136,7 @@ def save_calibration():
         json.dump(config, file, indent=4)
 
 config = load_config()
+runtime_overrides = runtime_config_overrides()
 
 # Add any keys an older config.json is missing, so the new options show up in the file
 config_changed = False
@@ -144,6 +154,17 @@ use_digital_lstick = config.get("use_digital_lstick", False)
 use_digital_rstick = config.get("use_digital_rstick", True)
 invert_y_axis = config.get("invert_y_axis", True)
 controller_enabled = config.get("controller_enabled", True)
+
+if "receive_port" in runtime_overrides:
+    receive_port = int(runtime_overrides["receive_port"])
+if "use_digital_lstick" in runtime_overrides:
+    use_digital_lstick = runtime_overrides["use_digital_lstick"].lower() == "true"
+if "use_digital_rstick" in runtime_overrides:
+    use_digital_rstick = runtime_overrides["use_digital_rstick"].lower() == "true"
+if "invert_y_axis" in runtime_overrides:
+    invert_y_axis = runtime_overrides["invert_y_axis"].lower() == "true"
+if "controller_enabled" in runtime_overrides:
+    controller_enabled = runtime_overrides["controller_enabled"].lower() == "true"
 
 # Wheel calibration
 wheel_angle_offset = config.get("wheel_angle_offset", 0.0)
@@ -166,6 +187,8 @@ if output_backend not in ("xbox360", "vjoy"):
 # Legacy always uses it like before, the new framework only does if the backend is vjoy
 use_vjoy = (not tilt_xy_mode) or output_backend == "vjoy"
 joystick = vjoy.VJoyDevice(1) if use_vjoy else None
+
+left_stick_active = False
 
 # Turns axis names from the config ("X", "RZ", "SL0", etc.) into the actual vJoy axis constants
 def resolve_axes(names):
@@ -232,18 +255,17 @@ def gyro_handler(address, *args):
 
     # Latest sensor readings
     gx, gy, gz = latest_gravity
-    gyro_z = latest_gyro[2]
+    gyro_steering = latest_gyro[1]
 
     # Wheel angle calculation math
     accel_wheel_angle = wheel_angle_filter.gravity_angle(gx, gy, gz)
-    filtered_angle = wheel_angle_filter.update(gyro_z, delta, accel_wheel_angle)
+    filtered_angle = wheel_angle_filter.update(gyro_steering, delta, accel_wheel_angle)
     if filtered_angle is not None:
         wheel_angle = filtered_angle
 
     # Pitch angle calculation math
-    if tilt_xy_mode: # Skipped in legacy so it does the same work as before
-        raw_pitch = math.degrees(math.atan2(gz, math.hypot(gx, gy))) # hypot of gx and gy so that steering doesn't leak into the pitch
-        pitch_deg = 0.8 * pitch_deg + 0.2 * raw_pitch # Smoothing so the Y axis doesn't jitter
+    raw_pitch = math.degrees(math.atan2(gz, math.hypot(gx, gy))) # hypot of gx and gy so that steering doesn't leak into the pitch
+    pitch_deg = 0.8 * pitch_deg + 0.2 * raw_pitch # Smoothing so the Y axis doesn't jitter
 
     # Debug
     gyro_frames += 1
@@ -259,12 +281,10 @@ def gyro_handler(address, *args):
     calibrated_angle = max(-1.0, min(1.0, calibrated_angle))  # Clamped due to scale functionality potentially resulting in exceedance of ±1.0
 
     # Pitch offset logic
-    tilt_y = None # Stays None in legacy, output_tilt reads that as no Y axis
-    if tilt_xy_mode:
-        tilt_y = (pitch_deg - pitch_offset) / tilt_y_range_deg
-        tilt_y = max(-1.0, min(1.0, tilt_y))  # Clamped, same reason as the wheel
-        if invert_tilt_y:
-            tilt_y = -tilt_y  # Separate from invert_y_axis, that one is only for the digital sticks
+    tilt_y = (pitch_deg - pitch_offset) / tilt_y_range_deg
+    tilt_y = max(-1.0, min(1.0, tilt_y))  # Clamped, same reason as the wheel
+    if invert_tilt_y:
+        tilt_y = -tilt_y
 
     output_tilt(calibrated_angle, tilt_y) # Send it to whichever backend is selected
 
@@ -277,25 +297,17 @@ def landscape_handler(address, *args):
     global calibrated_angle
 
     gravity_angle = wheel_angle_filter.gravity_angle(*latest_gravity)
-    if gravity_angle is None:
-        print(
-            "Calibration not applied: tilt the tablet enough for gravity to "
-            "provide a stable steering angle, then calibrate again."
-        )
-        return
-
     wheel_angle = wheel_angle_filter.angle_for_gravity(gravity_angle)
     wheel_angle_filter.align_to_gravity(gravity_angle, wheel_angle)
     wheel_angle_offset = wheel_angle
-    if tilt_xy_mode:
-        pitch_deg = math.degrees(
-            math.atan2(latest_gravity[2], math.hypot(*latest_gravity[:2]))
-        )
-        pitch_offset = pitch_deg
+    pitch_deg = math.degrees(
+        math.atan2(latest_gravity[2], math.hypot(*latest_gravity[:2]))
+    )
+    pitch_offset = pitch_deg
 
     save_calibration()
     calibrated_angle = 0.0
-    output_tilt(0.0, 0.0 if tilt_xy_mode else None)
+    output_tilt(0.0, 0.0)
 
     if debug_calibration:
         print(f"landscape_handler: {wheel_angle_offset}, pitch offset: {pitch_offset}")
@@ -365,13 +377,17 @@ def rt_handler(address, *args):
 
 # Joystick handlers
 def lstick_handler(address, *args):
-    # Only used as left stick stand-in if digital_lstick is enabled
+    global left_stick_active
+
     if use_digital_lstick:
+        left_stick_active = bool(args[2]) if len(args) > 2 else False
         x = args[0] # Extract X and Y axis values (-1.0 to 1.0) from the OSC message
         y = -args[1] if invert_y_axis else args[1]  # Invert Y axis if invert_y_axis is enabled
         gamepad.left_joystick_float(x_value_float=x, y_value_float=y)  # Set left stick position on the virtual gamepad
         if controller_enabled:
             gamepad.update()  # Push the updated stick position to the OS
+    else:
+        left_stick_active = False
 
 def rstick_handler(address, *args):
     if use_digital_rstick: # The variable is solely for the settings menu.
@@ -430,11 +446,14 @@ def set_vjoy_axes(x, y=None): # Y is optional, legacy never sends one
 # Decides where the tilt output goes
 # x is the calibrated wheel angle, y is the calibrated pitch (None when tilt_xy_mode is off)
 def output_tilt(x, y):
+    if use_digital_lstick and left_stick_active:
+        return
+
     if not tilt_xy_mode:
         # Legacy framework, same as it always was
-        set_vjoy_axes(x)
+        set_vjoy_axes(x, y)
         if not use_digital_lstick:
-            gamepad.left_joystick_float(x_value_float=x, y_value_float=0.0)
+            gamepad.left_joystick_float(x_value_float=x, y_value_float=y)
             if controller_enabled:
                 gamepad.update()
     elif output_backend == "vjoy":
@@ -442,10 +461,9 @@ def output_tilt(x, y):
         set_vjoy_axes(x, y)
     else:
         # New framework on xbox360, X and Y both go to the left stick
-        if not use_digital_lstick: # Digital lstick wins if it's enabled, so they don't fight over the same stick
-            gamepad.left_joystick_float(x_value_float=x, y_value_float=y)
-            if controller_enabled:
-                gamepad.update()
+        gamepad.left_joystick_float(x_value_float=x, y_value_float=y)
+        if controller_enabled:
+            gamepad.update()
 
 # System tray server...?
 tray_image = Image.open(os.path.join(CONFIG_DIR, "icon.ico"))

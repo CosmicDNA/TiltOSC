@@ -9,6 +9,7 @@
 [ext_resource type="Texture2D" uid="uid://cfa726bnmqwe2" path="res://Resources/Icons/menu_24dp.svg" id="7_bmxlf"]
 [ext_resource type="Texture2D" uid="uid://dfgpgahpdl5ex" path="res://Resources/Icons/settings_24dp.svg" id="8_4kpch"]
 [ext_resource type="Texture2D" uid="uid://pqgcu2e4hls6" path="res://Resources/Icons/filter_center_focus_24dp.svg" id="8_vy5pj"]
+[ext_resource type="Script" path="res://Scripts/settings_unlock.gd" id="9_settings_unlock"]
 
 [node name="Main" type="Control" unique_id=861260589]
 layout_mode = 3
@@ -436,18 +437,16 @@ anchor_left = 0.961
 anchor_top = 0.977
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -40.0
-offset_top = -40.0
+offset_left = -280.0
+offset_top = -60.0
 grow_horizontal = 0
 grow_vertical = 0
 
-[node name="Settings" type="Button" parent="Widgets/MarginContainer/RootLayout/Settings" unique_id=798662083]
+[node name="Settings" type="Control" parent="Widgets/MarginContainer/RootLayout/Settings" unique_id=798662083]
 layout_mode = 0
-offset_right = 80.0
+offset_right = 280.0
 offset_bottom = 60.0
-icon = ExtResource("8_4kpch")
-icon_alignment = 1
-expand_icon = true
+script = ExtResource("9_settings_unlock")
 
 [node name="RightStick" type="VirtualJoystick" parent="Widgets/MarginContainer/RootLayout" unique_id=660719367]
 layout_mode = 1
@@ -518,4 +517,3 @@ action_down = &"lstick_down"
 [connection signal="button_up" from="Widgets/MarginContainer/RootLayout/DPad/left" to="Widgets" method="_on_left_button_up"]
 [connection signal="button_down" from="Widgets/MarginContainer/RootLayout/DPad/right" to="Widgets" method="_on_right_button_down"]
 [connection signal="button_up" from="Widgets/MarginContainer/RootLayout/DPad/right" to="Widgets" method="_on_right_button_up"]
-[connection signal="pressed" from="Widgets/MarginContainer/RootLayout/Settings/Settings" to="Widgets" method="_on_settings_pressed"]

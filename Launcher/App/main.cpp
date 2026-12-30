@@ -40,6 +40,7 @@ int main(int argc, char *argv[])
     app.setWindowIcon(QIcon(":/icon.ico"));
     BackendManager backendManager; // Create instance
     backendManager.loadSettings();
+    backendManager.startBackend();
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backendManager", &backendManager); // Register class within QML engine

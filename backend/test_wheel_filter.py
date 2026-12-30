@@ -28,13 +28,27 @@ class WheelAngleKalmanFilterTests(unittest.TestCase):
 
         self.assertAlmostEqual(wheel_filter.update(0.0, 0.0, 0.25), 0.25)
 
-    def test_rejects_flat_gravity_projection(self):
-        self.assertIsNone(WheelAngleKalmanFilter.gravity_angle(0.01, -0.01, 9.8))
+    def test_accepts_flat_gravity_projection(self):
+        self.assertEqual(WheelAngleKalmanFilter.gravity_angle(0.0, 0.0, 9.8), 0.0)
 
-    def test_accepts_shallow_but_measurable_gravity_projection(self):
+    def test_accepts_shallow_gravity_projection(self):
         angle = WheelAngleKalmanFilter.gravity_angle(0.6, 0.0, 9.8)
 
         self.assertIsNotNone(angle)
+
+    def test_pitch_does_not_change_level_steering_angle(self):
+        flat = WheelAngleKalmanFilter.gravity_angle(0.0, 0.0, 9.8)
+        pitched = WheelAngleKalmanFilter.gravity_angle(0.0, 9.8, 0.0)
+
+        self.assertEqual(flat, 0.0)
+        self.assertEqual(pitched, 0.0)
+
+    def test_steering_uses_transverse_gravity_axis(self):
+        left = WheelAngleKalmanFilter.gravity_angle(-9.8, 0.0, 0.0)
+        right = WheelAngleKalmanFilter.gravity_angle(9.8, 0.0, 0.0)
+
+        self.assertAlmostEqual(left, -1.0)
+        self.assertAlmostEqual(right, 1.0)
 
     def test_calibration_uses_current_measurement_not_lagging_filter_state(self):
         wheel_filter = WheelAngleKalmanFilter()
