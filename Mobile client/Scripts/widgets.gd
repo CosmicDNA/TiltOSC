@@ -9,6 +9,8 @@ extends Control
 
 var up = [0.0]
 var down = [1.0]
+var left_stick_active := false
+var left_stick_touch_index := -1
 
 var rumble_large_motor := 0.0
 var rumble_small_motor := 0.0
@@ -20,6 +22,8 @@ var rumble_plugin = null
 
 func _ready() -> void:
 	LoadNetworkConfig.load_network_conf($"../OSC/OSCClient")
+	var leftstick_control = $"MarginContainer/RootLayout/LeftStick"
+	leftstick_control.gui_input.connect(_on_leftstick_gui_input)
 	var osc_client = $"../OSC/OSCClient"
 	var config = ConfigFile.new()
 	config.load("user://settings.cfg")
@@ -33,7 +37,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	# Left stick inputs
 	var left_input = Input.get_vector("lstick_left", "lstick_right", "lstick_up", "lstick_down") # Reads left stick analogue outputs clamped to +-1.0
-	leftstick.send_message([left_input.x, left_input.y]) # Sends X and Y values for left stick
+	leftstick.send_message([left_input.x, left_input.y, left_stick_active]) # Sends X and Y values and whether the stick is held
 	
 	# Right stick
 	var right_input = Input.get_vector("rstick_left", "rstick_right", "rstick_up", "rstick_down") # Reads left stick analogue outputs clamped to +-1.0
@@ -60,6 +64,19 @@ func _process(delta: float) -> void:
 		var message = JSON.parse_string(packet.get_string_from_utf8())
 		if message is Dictionary:
 			_apply_rumble_message(message)
+
+func _on_leftstick_gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			left_stick_touch_index = event.index
+			left_stick_active = true
+		elif event.index == left_stick_touch_index:
+			left_stick_touch_index = -1
+			left_stick_active = false
+	elif event is InputEventScreenDrag and event.index == left_stick_touch_index:
+		left_stick_active = true
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		left_stick_active = event.pressed
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and rumble_plugin != null:

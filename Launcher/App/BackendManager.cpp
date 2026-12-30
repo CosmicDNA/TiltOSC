@@ -19,6 +19,11 @@ BackendManager::BackendManager(QObject *parent) : QObject(parent) // Constructor
 
 void BackendManager::startBackend()
 {
+    startBackend({});
+}
+
+void BackendManager::startBackend(const QStringList &arguments)
+{
     QProcess checkProcess;
     checkProcess.start("tasklist", QStringList() << "/FI" << "IMAGENAME eq tilt_osc.exe");
     checkProcess.waitForFinished();
@@ -31,7 +36,7 @@ void BackendManager::startBackend()
     QString scriptPath = QCoreApplication::applicationDirPath() + "/tilt_osc.exe";
 
     m_process = new QProcess(this);
-    m_process->start(scriptPath);
+    m_process->start(scriptPath, arguments);
 }
 
 void BackendManager::stopBackend()
@@ -47,6 +52,20 @@ void BackendManager::stopBackend()
 void BackendManager::restartBackend() { // starts and stops main.py
     stopBackend();
     startBackend();
+}
+
+void BackendManager::applySettings(int port, bool useLstick, bool useRstick, bool invertY, bool controllerEnabled)
+{
+    const QStringList arguments = {
+        "--receive_port=" + QString::number(port),
+        "--use_digital_lstick=" + QString(useLstick ? "true" : "false"),
+        "--use_digital_rstick=" + QString(useRstick ? "true" : "false"),
+        "--invert_y_axis=" + QString(invertY ? "true" : "false"),
+        "--controller_enabled=" + QString(controllerEnabled ? "true" : "false")
+    };
+
+    stopBackend();
+    startBackend(arguments);
 }
 
 
@@ -77,7 +96,6 @@ void BackendManager::saveSettings(int port, bool useLstick, bool useRstick, bool
         file.close();
     }
 
-    restartBackend();
 }
 
 void BackendManager::loadSettings()

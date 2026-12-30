@@ -97,7 +97,7 @@ Rectangle {
                 width: 466
                 height: 37
                 radius: 9
-                text: "Use onscreen left joystick (Overwrites tilt input)"
+                text: "Disable onscreen left joystick"
                 icon.color: "#171d26"
                 font.family: "Space Mono"
                 antialiasing: true

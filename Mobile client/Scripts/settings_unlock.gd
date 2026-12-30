@@ -53,14 +53,16 @@ func _begin_drag(pointer_x: float, input_type: int, touch_index: int = -1) -> vo
 	last_pointer_msec = drag_started_msec
 	threshold_crossed = false
 	status_text = ""
+	if input_type == INPUT_TOUCH:
+		Input.vibrate_handheld(25, 0.2)
 	_update_progress(pointer_x)
 
 func _update_progress(pointer_x: float) -> void:
 	if not dragging:
 		return
-	var travel := max(size.x - THUMB_WIDTH, 1.0)
+	var travel: float = max(size.x - THUMB_WIDTH, 1.0)
 	var now_msec := Time.get_ticks_msec()
-	var speed := abs(pointer_x - last_pointer_x) * 1000.0 / max(now_msec - last_pointer_msec, 1)
+	var speed: float = abs(pointer_x - last_pointer_x) * 1000.0 / max(now_msec - last_pointer_msec, 1)
 	if thumb_progress < PASSMARK and (pointer_x - THUMB_WIDTH * 0.5) / travel >= PASSMARK and not threshold_crossed:
 		var haptic_strength: float = clamp(speed / 1200.0, 0.15, 1.0)
 		var haptic_duration: int = int(clampf(35.0 + haptic_strength * 65.0, 35.0, 100.0))
@@ -79,9 +81,11 @@ func _finish_drag() -> void:
 	active_input = INPUT_NONE
 	active_touch_index = -1
 	if thumb_progress >= PASSMARK and elapsed_seconds >= MIN_SLIDE_SECONDS and elapsed_seconds <= MAX_SLIDE_SECONDS:
+		Input.vibrate_handheld(80, 0.7)
 		get_tree().change_scene_to_file("res://Scenes/Preferences.tscn")
 		return
 
+	Input.vibrate_handheld(45, 0.3)
 	if thumb_progress >= PASSMARK and elapsed_seconds < MIN_SLIDE_SECONDS:
 		status_text = "Too fast - try again"
 	elif elapsed_seconds > MAX_SLIDE_SECONDS:

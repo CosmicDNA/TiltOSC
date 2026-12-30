@@ -85,6 +85,14 @@ else:
     CONFIG_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 
+def runtime_config_overrides():
+    overrides = {}
+    for argument in sys.argv[1:]:
+        key, separator, value = argument.partition("=")
+        if separator:
+            overrides[key.lstrip("-")] = value
+    return overrides
+
 DEFAULT_CONFIG = {
     "receive_port": 4646,
     "use_digital_lstick": False,
@@ -127,6 +135,7 @@ def save_calibration():
         json.dump(config, file, indent=4)
 
 config = load_config()
+runtime_overrides = runtime_config_overrides()
 
 # Add any keys an older config.json is missing, so the new options show up in the file
 config_changed = False
@@ -144,6 +153,17 @@ use_digital_lstick = config.get("use_digital_lstick", False)
 use_digital_rstick = config.get("use_digital_rstick", True)
 invert_y_axis = config.get("invert_y_axis", True)
 controller_enabled = config.get("controller_enabled", True)
+
+if "receive_port" in runtime_overrides:
+    receive_port = int(runtime_overrides["receive_port"])
+if "use_digital_lstick" in runtime_overrides:
+    use_digital_lstick = runtime_overrides["use_digital_lstick"].lower() == "true"
+if "use_digital_rstick" in runtime_overrides:
+    use_digital_rstick = runtime_overrides["use_digital_rstick"].lower() == "true"
+if "invert_y_axis" in runtime_overrides:
+    invert_y_axis = runtime_overrides["invert_y_axis"].lower() == "true"
+if "controller_enabled" in runtime_overrides:
+    controller_enabled = runtime_overrides["controller_enabled"].lower() == "true"
 
 # Wheel calibration
 wheel_angle_offset = config.get("wheel_angle_offset", 0.0)
@@ -166,6 +186,8 @@ if output_backend not in ("xbox360", "vjoy"):
 # Legacy always uses it like before, the new framework only does if the backend is vjoy
 use_vjoy = (not tilt_xy_mode) or output_backend == "vjoy"
 joystick = vjoy.VJoyDevice(1) if use_vjoy else None
+
+left_stick_active = False
 
 # Turns axis names from the config ("X", "RZ", "SL0", etc.) into the actual vJoy axis constants
 def resolve_axes(names):
@@ -365,13 +387,17 @@ def rt_handler(address, *args):
 
 # Joystick handlers
 def lstick_handler(address, *args):
-    # Only used as left stick stand-in if digital_lstick is enabled
+    global left_stick_active
+
     if use_digital_lstick:
+        left_stick_active = bool(args[2]) if len(args) > 2 else False
         x = args[0] # Extract X and Y axis values (-1.0 to 1.0) from the OSC message
         y = -args[1] if invert_y_axis else args[1]  # Invert Y axis if invert_y_axis is enabled
         gamepad.left_joystick_float(x_value_float=x, y_value_float=y)  # Set left stick position on the virtual gamepad
         if controller_enabled:
             gamepad.update()  # Push the updated stick position to the OS
+    else:
+        left_stick_active = False
 
 def rstick_handler(address, *args):
     if use_digital_rstick: # The variable is solely for the settings menu.
@@ -430,22 +456,23 @@ def set_vjoy_axes(x, y=None): # Y is optional, legacy never sends one
 # Decides where the tilt output goes
 # x is the calibrated wheel angle, y is the calibrated pitch (None when tilt_xy_mode is off)
 def output_tilt(x, y):
+    if use_digital_lstick and left_stick_active:
+        return
+
     if not tilt_xy_mode:
         # Legacy framework, same as it always was
         set_vjoy_axes(x)
-        if not use_digital_lstick:
-            gamepad.left_joystick_float(x_value_float=x, y_value_float=0.0)
-            if controller_enabled:
-                gamepad.update()
+        gamepad.left_joystick_float(x_value_float=x, y_value_float=0.0)
+        if controller_enabled:
+            gamepad.update()
     elif output_backend == "vjoy":
         # New framework on vJoy, X and Y both go to vJoy and the Xbox pad doesn't get touched
         set_vjoy_axes(x, y)
     else:
         # New framework on xbox360, X and Y both go to the left stick
-        if not use_digital_lstick: # Digital lstick wins if it's enabled, so they don't fight over the same stick
-            gamepad.left_joystick_float(x_value_float=x, y_value_float=y)
-            if controller_enabled:
-                gamepad.update()
+        gamepad.left_joystick_float(x_value_float=x, y_value_float=y)
+        if controller_enabled:
+            gamepad.update()
 
 # System tray server...?
 tray_image = Image.open(os.path.join(CONFIG_DIR, "icon.ico"))

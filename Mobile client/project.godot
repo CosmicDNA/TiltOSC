@@ -12,7 +12,7 @@ config_version=5
 
 config/name="TiltOSC"
 run/main_scene="res://Scenes/Main.tscn"
-config/features=PackedStringArray("4.7", "Mobile")
+config/features=PackedStringArray("4.8", "Mobile")
 boot_splash/stretch_mode=5
 boot_splash/image="res://Resources/meta media/base_bg.png"
 config/icon="res://Resources/meta media/TiltOSC_Logo.png"

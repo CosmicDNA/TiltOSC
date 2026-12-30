@@ -10,6 +10,7 @@
 #include <QProcess>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QStringList>
 
 class BackendManager : public QObject {
     Q_OBJECT
@@ -25,6 +26,7 @@ public:
     Q_INVOKABLE void startBackend();
     Q_INVOKABLE void stopBackend();
     Q_INVOKABLE void restartBackend();
+    Q_INVOKABLE void applySettings(int port, bool useLstick, bool useRstick, bool invertY, bool controllerEnabled);
     Q_INVOKABLE void saveSettings(int port, bool useLstick, bool useRstick, bool invertY, bool controllerEnabled);
 
     int receivePort() const { return m_receivePort; }
@@ -39,6 +41,7 @@ public:
         void settingsChanged();
 
 private:
+    void startBackend(const QStringList &arguments);
     QProcess *m_process = nullptr;
     int m_receivePort = 4646;
     bool m_useDigitalLstick = false;
